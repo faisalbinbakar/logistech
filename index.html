@@ -141,6 +141,37 @@
       console.log('Berjaya disimpan ke Supabase:', data);
       return data[0];
     }
+
+    // Fungsi 3: Kemas kini atau simpan rekod shipment apabila milestone/remark berubah
+    async function kemaskiniShipmentSupabase(shp) {
+      const payload = {
+        ref_no: shp.id,
+        client_name: shp.customer || '',
+        service_type: shp.mode || 'Sea Freight',
+        origin: shp.origin || '',
+        destination: shp.dest || '',
+        current_stage: (typeof STAGES !== 'undefined' && STAGES[shp.stageIdx]) ? STAGES[shp.stageIdx] : (shp.status || 'Planning'),
+        status: shp.status || 'Planning',
+        details: shp
+      };
+
+      const { data: sediaAda } = await dbClient
+        .from('shipments')
+        .select('id')
+        .eq('ref_no', shp.id)
+        .limit(1);
+
+      if (sediaAda && sediaAda.length > 0) {
+        const { error } = await dbClient
+          .from('shipments')
+          .update(payload)
+          .eq('ref_no', shp.id);
+        if (error) console.error('Ralat kemas kini Supabase:', error.message);
+        else console.log('Berjaya dikemas kini di Supabase:', shp.id);
+      } else {
+        await simpanShipmentSupabase(payload);
+      }
+    }
   </script>
 </head>
 <body class="h-full bg-blue-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 antialiased transition-colors duration-200">
@@ -2449,7 +2480,39 @@ CREATE TABLE enquiries (
 
         const STAGES = ["Planning", "Booking", "Cargo Ready", "Pickup", "Export Clearance", "Departure", "Arrival", "Import Clearance", "Out for Delivery", "Delivered", "Completed"];
 
-        window.onload = function() {
+        window.onload = async function() {
+            const dataSupabase = await muatShipmentsSupabase();
+            if (Array.isArray(dataSupabase) && dataSupabase.length > 0) {
+                const rekodDariDb = dataSupabase.map(row => {
+                    const d = (row.details && typeof row.details === 'object') ? row.details : {};
+                    const stageIndex = typeof d.stageIdx === 'number'
+                        ? d.stageIdx
+                        : Math.max(0, STAGES.indexOf(row.current_stage));
+                    return {
+                        ...d,
+                        id: row.ref_no,
+                        po: d.po || '-',
+                        customer: row.client_name || d.customer || '-',
+                        ero: d.ero || 'N/A',
+                        mode: row.service_type || d.mode || 'Sea Freight',
+                        carrier: d.carrier || '-',
+                        origin: row.origin || d.origin || '-',
+                        dest: row.destination || d.destination || '-',
+                        etd: d.etd || '-',
+                        eta: d.eta || '-',
+                        leadTime: d.leadTime || '-',
+                        stageIdx: stageIndex,
+                        status: row.status || d.status || 'Planning',
+                        isDelayed: Boolean(d.isDelayed),
+                        amount: Number(d.amount) || 0
+                    };
+                });
+
+                const dbIds = new Set(rekodDariDb.map(item => item.id));
+                const demoBaki = state.shipments.filter(item => !dbIds.has(item.id));
+                state.shipments = [...rekodDariDb, ...demoBaki];
+            }
+
             renderCustomers();
             renderVendors();
             renderEnquiries();
@@ -4688,6 +4751,7 @@ CREATE TABLE enquiries (
                 });
             }
 
+            kemaskiniShipmentSupabase(shp);
             renderShipments();
             renderBilling();
             renderActivities();
@@ -4720,7 +4784,7 @@ CREATE TABLE enquiries (
             document.getElementById('shipmentModal').classList.remove('hidden');
         }
 
-        function handleSaveShipment(e) {
+        async function handleSaveShipment(e) {
             e.preventDefault();
             const custSelect = document.getElementById('shpCustomer');
             const mode = document.getElementById('shpMode').value;
@@ -4729,7 +4793,7 @@ CREATE TABLE enquiries (
             const eta = document.getElementById('shpEta').value;
             const manualLeadTime = document.getElementById('shpLeadTime').value.trim();
 
-            state.shipments.push({
+            const newShipment = {
                 id: 'SHP-2026-880' + (state.shipments.length + 1),
                 po: document.getElementById('shpPo').value.trim(),
                 customer: custSelect.options[custSelect.selectedIndex].text,
@@ -4751,9 +4815,22 @@ CREATE TABLE enquiries (
                 status: 'Planning',
                 isDelayed: false,
                 amount: 0
-            });
+            };
+
+            state.shipments.unshift(newShipment);
             renderShipments();
             closeModal('shipmentModal');
+
+            await simpanShipmentSupabase({
+                ref_no: newShipment.id,
+                client_name: newShipment.customer,
+                service_type: newShipment.mode,
+                origin: newShipment.origin,
+                destination: newShipment.dest,
+                current_stage: STAGES[0],
+                status: newShipment.status,
+                details: newShipment
+            });
         }
 
         // ==========================================
