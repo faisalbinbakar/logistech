@@ -187,6 +187,76 @@
       console.log('Berjaya dipadam dari Supabase:', refNo);
       return true;
     }
+
+    // ==================== ENQUIRIES SUPABASE ====================
+    async function muatEnquiriesSupabase() {
+      const { data, error } = await dbClient
+        .from('enquiries')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) {
+        console.error('Ralat memuatkan enquiries:', error.message);
+        return [];
+      }
+      return data || [];
+    }
+
+    async function simpanKemaskiniEnquirySupabase(enq) {
+      const payload = {
+        ref_no: enq.id,
+        client_name: enq.customer || enq.client || '',
+        status: enq.status || 'New',
+        details: enq
+      };
+      const { error } = await dbClient
+        .from('enquiries')
+        .upsert(payload, { onConflict: 'ref_no' });
+      if (error) console.error('Ralat simpan/kemas kini enquiry:', error.message);
+      else console.log('Enquiry disegerakkan ke Supabase:', enq.id);
+    }
+
+    async function padamEnquirySupabase(refNo) {
+      const { error } = await dbClient
+        .from('enquiries')
+        .delete()
+        .eq('ref_no', refNo);
+      if (error) console.error('Ralat memadam enquiry:', error.message);
+    }
+
+    // ==================== QUOTATIONS SUPABASE ====================
+    async function muatQuotationsSupabase() {
+      const { data, error } = await dbClient
+        .from('quotations')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) {
+        console.error('Ralat memuatkan quotations:', error.message);
+        return [];
+      }
+      return data || [];
+    }
+
+    async function simpanKemaskiniQuotationSupabase(qt) {
+      const payload = {
+        ref_no: qt.id,
+        client_name: qt.customer || qt.client || '',
+        status: qt.status || 'Draft',
+        details: qt
+      };
+      const { error } = await dbClient
+        .from('quotations')
+        .upsert(payload, { onConflict: 'ref_no' });
+      if (error) console.error('Ralat simpan/kemas kini quotation:', error.message);
+      else console.log('Quotation disegerakkan ke Supabase:', qt.id);
+    }
+
+    async function padamQuotationSupabase(refNo) {
+      const { error } = await dbClient
+        .from('quotations')
+        .delete()
+        .eq('ref_no', refNo);
+      if (error) console.error('Ralat memadam quotation:', error.message);
+    }
   </script>
 </head>
 <body class="h-full bg-blue-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 antialiased transition-colors duration-200">
@@ -2533,6 +2603,38 @@ CREATE TABLE enquiries (
                 const dbIds = new Set(rekodDariDb.map(item => item.id));
                 const demoBaki = state.shipments.filter(item => !dbIds.has(item.id));
                 state.shipments = [...rekodDariDb, ...demoBaki];
+            }
+
+            const enqSupabase = await muatEnquiriesSupabase();
+            if (Array.isArray(enqSupabase) && enqSupabase.length > 0) {
+                const enqDariDb = enqSupabase.map(row => {
+                    const d = (row.details && typeof row.details === 'object') ? row.details : {};
+                    return {
+                        ...d,
+                        id: row.ref_no,
+                        customer: row.client_name || d.customer || '-',
+                        status: row.status || d.status || 'New'
+                    };
+                });
+                const enqIds = new Set(enqDariDb.map(item => item.id));
+                const enqDemoBaki = state.enquiries.filter(item => !enqIds.has(item.id));
+                state.enquiries = [...enqDariDb, ...enqDemoBaki];
+            }
+
+            const qtSupabase = await muatQuotationsSupabase();
+            if (Array.isArray(qtSupabase) && qtSupabase.length > 0) {
+                const qtDariDb = qtSupabase.map(row => {
+                    const d = (row.details && typeof row.details === 'object') ? row.details : {};
+                    return {
+                        ...d,
+                        id: row.ref_no,
+                        customer: row.client_name || d.customer || '-',
+                        status: row.status || d.status || 'Draft'
+                    };
+                });
+                const qtIds = new Set(qtDariDb.map(item => item.id));
+                const qtDemoBaki = state.quotations.filter(item => !qtIds.has(item.id));
+                state.quotations = [...qtDariDb, ...qtDemoBaki];
             }
 
             renderCustomers();
