@@ -204,7 +204,23 @@
     async function simpanKemaskiniEnquirySupabase(enq) {
       const payload = {
         ref_no: enq.id,
+        cust_id: enq.custId || '',
         client_name: enq.custName || enq.customer || enq.client || '',
+        origin: enq.origin || '',
+        destination: enq.dest || '',
+        mode: enq.mode || '',
+        incoterm: enq.incoterm || '',
+        commodity: enq.commodity || '',
+        total_qty: parseFloat(enq.totalQty) || 0,
+        weight_kg: parseFloat(enq.weight) || 0,
+        cbm: parseFloat(enq.cbm) || 0,
+        pkg_type: enq.pkgType || '',
+        dimensions: enq.dimensions || '',
+        is_dg: enq.isDg || 'No',
+        dg_class: enq.dgClass || '',
+        cargo_items: Array.isArray(enq.cargoItems) ? enq.cargoItems : [],
+        attachments: Array.isArray(enq.attachments) ? enq.attachments : [],
+        remarks: Array.isArray(enq.remarks) ? enq.remarks : [],
         status: enq.status || 'New',
         details: enq
       };
@@ -2612,7 +2628,23 @@ CREATE TABLE enquiries (
                     return {
                         ...d,
                         id: row.ref_no,
+                        custId: row.cust_id || d.custId || '',
                         custName: row.client_name || d.custName || d.customer || '-',
+                        origin: row.origin || d.origin || '-',
+                        dest: row.destination || d.dest || '-',
+                        mode: row.mode || d.mode || 'N/A',
+                        incoterm: row.incoterm || d.incoterm || 'N/A',
+                        commodity: row.commodity || d.commodity || '-',
+                        totalQty: row.total_qty ?? d.totalQty ?? 1,
+                        weight: row.weight_kg !== null && row.weight_kg !== undefined ? String(row.weight_kg) : (d.weight || '0'),
+                        cbm: row.cbm !== null && row.cbm !== undefined ? String(row.cbm) : (d.cbm || '0'),
+                        pkgType: row.pkg_type || d.pkgType || 'Carton',
+                        dimensions: row.dimensions || d.dimensions || '-',
+                        isDg: row.is_dg || d.isDg || 'No',
+                        dgClass: row.dg_class || d.dgClass || '',
+                        cargoItems: Array.isArray(row.cargo_items) && row.cargo_items.length > 0 ? row.cargo_items : (d.cargoItems || []),
+                        attachments: Array.isArray(row.attachments) && row.attachments.length > 0 ? row.attachments : (d.attachments || []),
+                        remarks: Array.isArray(row.remarks) && row.remarks.length > 0 ? row.remarks : (d.remarks || []),
                         status: row.status || d.status || 'New'
                     };
                 });
@@ -3756,7 +3788,7 @@ CREATE TABLE enquiries (
                         <td class="p-3 font-semibold">${e.commodity}</td>
                         <td class="p-3 font-mono">${e.weight || '0'} kg</td>
                         <td class="p-3 font-mono text-[11px]">${e.dimensions || '-'}</td>
-                        <td class="p-3 font-mono font-medium">${e.pkgType ? 'Mixed Pkgs' : '1 Pkg'}<br><span class="text-[10px] text-slate-400">${e.pkgType || 'Carton'}</span></td>
+                        <td class="p-3 font-mono font-medium">${e.totalQty || 1} ${(e.totalQty || 1) > 1 ? 'Pkgs' : 'Pkg'}<br><span class="text-[10px] text-slate-400">${e.pkgType || 'Carton'}</span></td>
                         <td class="p-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800">${e.status}</span></td>
                         <td class="p-3 text-right space-x-1" onclick="event.stopPropagation()">
                             ${actionButtons}
@@ -3912,6 +3944,7 @@ CREATE TABLE enquiries (
             const custName = custSelect.options[custSelect.selectedIndex].text;
             
             // Extract from auto-calc UI
+            const calcQty = parseInt(document.getElementById('totalQtyDisplay').innerText, 10) || 1;
             const calcWeight = document.getElementById('totalWeightDisplay').innerText.replace(' kg', '');
             const calcCBM = document.getElementById('totalCBMDisplay').innerText.replace(' m³', '');
             const isDgVal = document.getElementById('enqIsDg').value;
@@ -3931,10 +3964,13 @@ CREATE TABLE enquiries (
                 };
             });
             
-            // Find first dimension just for display string
+            // Paparan ringkas dimensi & jenis bungkusan
             const firstItem = cargoItems[0];
-            const dimText = firstItem ? `${firstItem.l}x${firstItem.w}x${firstItem.h} cm` : 'N/A';
-            const pkgStr = firstItem ? firstItem.pkgType : 'Mixed';
+            const dimText = cargoItems.length > 1
+                ? cargoItems.map(i => `${i.l}x${i.w}x${i.h} cm`).join(', ')
+                : (firstItem ? `${firstItem.l}x${firstItem.w}x${firstItem.h} cm` : 'N/A');
+            const uniquePkgs = [...new Set(cargoItems.map(i => i.pkgType).filter(Boolean))];
+            const pkgStr = uniquePkgs.length > 1 ? 'Mixed' : (uniquePkgs[0] || 'Carton');
 
             if (state.editingEnquiryId) {
                 const enq = state.enquiries.find(x => x.id === state.editingEnquiryId);
@@ -3946,6 +3982,7 @@ CREATE TABLE enquiries (
                     enq.mode = document.getElementById('enqMode').value;
                     enq.incoterm = document.getElementById('enqIncoterm').value;
                     enq.commodity = document.getElementById('enqCommodity').value;
+                    enq.totalQty = calcQty;
                     enq.weight = calcWeight;
                     enq.cbm = calcCBM;
                     enq.pkgType = pkgStr;
@@ -3975,6 +4012,7 @@ CREATE TABLE enquiries (
                     mode: document.getElementById('enqMode').value,
                     incoterm: document.getElementById('enqIncoterm').value,
                     commodity: document.getElementById('enqCommodity').value,
+                    totalQty: calcQty,
                     weight: calcWeight,
                     cbm: calcCBM,
                     dimensions: dimText,
