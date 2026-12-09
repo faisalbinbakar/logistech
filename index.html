@@ -172,6 +172,21 @@
         await simpanShipmentSupabase(payload);
       }
     }
+
+    // Fungsi 4: Padam rekod shipment dari Supabase
+    async function padamShipmentSupabase(refNo) {
+      const { error } = await dbClient
+        .from('shipments')
+        .delete()
+        .eq('ref_no', refNo);
+
+      if (error) {
+        console.error('Ralat memadam dari Supabase:', error.message);
+        return false;
+      }
+      console.log('Berjaya dipadam dari Supabase:', refNo);
+      return true;
+    }
   </script>
 </head>
 <body class="h-full bg-blue-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 antialiased transition-colors duration-200">
@@ -1156,8 +1171,14 @@
                                 </div>
                             </div>
                             <div class="flex flex-wrap items-center">
-                                <button id="btnAdvanceDetailMilestone" onclick="openAdvanceMilestoneModal(activeShipmentDetailId)" class="bg-[#4678f5] hover:bg-[#2f65ed] text-white px-7 py-3 text-[15px] transition flex items-center">
+                                <button type="button" onclick="openEditShipment(activeShipmentDetailId)" class="bg-[#4678f5] hover:bg-[#2f65ed] text-white px-6 py-3 text-[15px] transition border-r border-blue-400/30 flex items-center">
+                                    <i class="fa-solid fa-pen-to-square mr-2"></i> Edit
+                                </button>
+                                <button id="btnAdvanceDetailMilestone" onclick="openAdvanceMilestoneModal(activeShipmentDetailId)" class="bg-[#4678f5] hover:bg-[#2f65ed] text-white px-6 py-3 text-[15px] transition border-r border-blue-400/30 flex items-center">
                                     <i class="fa-solid fa-forward-step mr-2"></i> Advance Milestone
+                                </button>
+                                <button type="button" onclick="deleteShipment(activeShipmentDetailId)" class="bg-rose-600 hover:bg-rose-700 text-white px-6 py-3 text-[15px] transition flex items-center">
+                                    <i class="fa-solid fa-trash mr-2"></i> Delete
                                 </button>
                             </div>
                         </div>
@@ -2319,6 +2340,7 @@ CREATE TABLE enquiries (
             editingCustomerId: null,
             editingVendorId: null,
             editingEnquiryId: null,
+            editingShipmentId: null,
             customers: [
                 {
                     id: 'CUST-001',
@@ -4411,9 +4433,11 @@ CREATE TABLE enquiries (
                                 </div>
                                 <div class="text-xs text-slate-500 mt-1">Customer: <strong class="text-slate-700 dark:text-slate-200">${s.customer}</strong></div>
                             </div>
-                            <div class="flex items-center gap-2 shrink-0">
+                            <div class="flex flex-wrap items-center gap-2 shrink-0">
                                 <button type="button" onclick="openShipmentDetail('${s.id}')" class="px-3 py-1.5 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold hover:bg-slate-200">View Details</button>
                                 <button type="button" onclick="openAdvanceMilestoneModal('${s.id}')" class="px-3 py-1.5 bg-brand-50 text-brand-600 rounded-lg text-xs font-semibold hover:bg-brand-100">Advance Milestone</button>
+                                <button type="button" onclick="openEditShipment('${s.id}')" class="px-2.5 py-1.5 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 rounded-lg text-xs font-semibold hover:bg-amber-100" title="Edit Shipment"><i class="fa-solid fa-pen-to-square mr-1"></i>Edit</button>
+                                <button type="button" onclick="deleteShipment('${s.id}')" class="px-2.5 py-1.5 bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-lg text-xs font-semibold hover:bg-rose-100" title="Delete Shipment"><i class="fa-solid fa-trash mr-1"></i>Delete</button>
                             </div>
                         </div>
                         <div class="flex items-center justify-between space-x-1 pt-1">${stageBarsHtml}</div>
@@ -4779,8 +4803,62 @@ CREATE TABLE enquiries (
         }
 
         function openShipmentModal() {
+            state.editingShipmentId = null;
             document.getElementById('shipmentForm').reset();
+            const titleEl = document.querySelector('#shipmentModal h3');
+            const submitBtn = document.querySelector('#shipmentForm button[type="submit"]');
+            if (titleEl) titleEl.textContent = 'Initialize New Shipment';
+            if (submitBtn) submitBtn.textContent = 'Launch Shipment';
             toggleShipmentModeFields();
+            document.getElementById('shipmentModal').classList.remove('hidden');
+        }
+
+        function openEditShipment(shpId) {
+            const shp = state.shipments.find(s => s.id === shpId);
+            if (!shp) return;
+
+            state.editingShipmentId = shpId;
+            document.getElementById('shipmentForm').reset();
+
+            const titleEl = document.querySelector('#shipmentModal h3');
+            const submitBtn = document.querySelector('#shipmentForm button[type="submit"]');
+            if (titleEl) titleEl.textContent = `Edit Shipment (${shp.id})`;
+            if (submitBtn) submitBtn.textContent = 'Save Changes';
+
+            const custSelect = document.getElementById('shpCustomer');
+            const matchedOpt = Array.from(custSelect.options).find(opt => opt.text === shp.customer);
+            if (matchedOpt) {
+                custSelect.value = matchedOpt.value;
+            } else if (shp.customer && shp.customer !== '-') {
+                const tempOpt = new Option(shp.customer, shp.customer, true, true);
+                custSelect.add(tempOpt);
+            }
+
+            const mode = shp.mode === 'Air Freight' ? 'Air Freight' : 'Sea Freight';
+            document.getElementById('shpMode').value = mode;
+            toggleShipmentModeFields();
+
+            document.getElementById('shpPo').value = (shp.po && shp.po !== '-') ? shp.po : '';
+            document.getElementById('shpEro').value = (shp.ero && shp.ero !== 'N/A') ? shp.ero : '';
+            document.getElementById('shpEtd').value = (shp.etd && shp.etd !== '-') ? shp.etd : '';
+            document.getElementById('shpEta').value = (shp.eta && shp.eta !== '-') ? shp.eta : '';
+            document.getElementById('shpLeadTime').value = (shp.leadTime && shp.leadTime !== '-') ? shp.leadTime : '';
+
+            if (mode === 'Air Freight') {
+                document.getElementById('shpAirCarrier').value = (shp.carrier && shp.carrier !== '-') ? shp.carrier : '';
+                document.getElementById('shpFlightNo').value = shp.flightNo || '';
+                document.getElementById('shpAirportLoading').value = (shp.origin && shp.origin !== '-') ? shp.origin : '';
+                document.getElementById('shpAirportDischarge').value = (shp.dest && shp.dest !== '-') ? shp.dest : '';
+            } else {
+                document.getElementById('shpVessel').value = (shp.vessel || shp.carrier || '').replace(/^-$/, '');
+                document.getElementById('shpVoyage').value = shp.voyage || '';
+                document.getElementById('shpContainerNo').value = shp.containerNo || '';
+                document.getElementById('shpHbl').value = shp.hbl || '';
+                document.getElementById('shpMbl').value = shp.mbl || '';
+                document.getElementById('shpPol').value = (shp.origin && shp.origin !== '-') ? shp.origin : '';
+                document.getElementById('shpPod').value = (shp.dest && shp.dest !== '-') ? shp.dest : '';
+            }
+
             document.getElementById('shipmentModal').classList.remove('hidden');
         }
 
@@ -4793,8 +4871,7 @@ CREATE TABLE enquiries (
             const eta = document.getElementById('shpEta').value;
             const manualLeadTime = document.getElementById('shpLeadTime').value.trim();
 
-            const newShipment = {
-                id: 'SHP-2026-880' + (state.shipments.length + 1),
+            const formValues = {
                 po: document.getElementById('shpPo').value.trim(),
                 customer: custSelect.options[custSelect.selectedIndex].text,
                 ero: document.getElementById('shpEro').value.trim() || 'N/A',
@@ -4810,7 +4887,45 @@ CREATE TABLE enquiries (
                 dest: isAir ? document.getElementById('shpAirportDischarge').value.trim() : document.getElementById('shpPod').value.trim(),
                 etd: etd,
                 eta: eta,
-                leadTime: manualLeadTime || calculateShipmentLeadTime(etd, eta),
+                leadTime: manualLeadTime || calculateShipmentLeadTime(etd, eta)
+            };
+
+            if (state.editingShipmentId) {
+                const shp = state.shipments.find(s => s.id === state.editingShipmentId);
+                const editedId = state.editingShipmentId;
+                state.editingShipmentId = null;
+
+                if (shp) {
+                    Object.assign(shp, formValues);
+                    ensureShipmentLogs(shp);
+                    shp.auditLogs.push({
+                        stage: STAGES[shp.stageIdx] || shp.status,
+                        remark: 'Shipment details edited via Shipment Milestone.',
+                        status: shp.status,
+                        user: state.currentUser ? state.currentUser.name : 'System',
+                        timestamp: new Date().toLocaleString()
+                    });
+                    state.activities.unshift({
+                        text: `Edited shipment ${shp.id} (${shp.customer})`,
+                        time: 'Just now'
+                    });
+
+                    renderShipments();
+                    renderBilling();
+                    renderActivities();
+                    closeModal('shipmentModal');
+
+                    if (activeShipmentDetailId === editedId) {
+                        openShipmentDetail(editedId);
+                    }
+                    await kemaskiniShipmentSupabase(shp);
+                }
+                return;
+            }
+
+            const newShipment = {
+                id: 'SHP-2026-880' + (state.shipments.length + 1),
+                ...formValues,
                 stageIdx: 0,
                 status: 'Planning',
                 isDelayed: false,
@@ -4831,6 +4946,27 @@ CREATE TABLE enquiries (
                 status: newShipment.status,
                 details: newShipment
             });
+        }
+
+        async function deleteShipment(shpId) {
+            const shp = state.shipments.find(s => s.id === shpId);
+            if (!shp) return;
+            if (!confirm(`Padam rekod penghantaran ${shp.id} (${shp.customer})? Tindakan ini tidak boleh dibatalkan.`)) return;
+
+            state.shipments = state.shipments.filter(s => s.id !== shpId);
+            state.activities.unshift({
+                text: `Deleted shipment ${shp.id} (${shp.customer})`,
+                time: 'Just now'
+            });
+
+            if (activeShipmentDetailId === shpId) {
+                backToShipmentList();
+            }
+
+            renderShipments();
+            renderBilling();
+            renderActivities();
+            await padamShipmentSupabase(shpId);
         }
 
         // ==========================================
