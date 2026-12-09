@@ -98,8 +98,10 @@
   <script>
     const SUPABASE_URL = 'https://skhtcplgwosdwfphxbzj.supabase.co/rest/v1/';
     const SUPABASE_ANON_KEY = 'sb_publishable_e2NMhrJr6Gptoy0ElT8LkQ_8T6XyU_b';
-    const dbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    console.log('Supabase berjaya disambungkan:', dbClient);
+    const CLEAN_SUPABASE_URL = SUPABASE_URL.trim().replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
+    const CLEAN_SUPABASE_KEY = SUPABASE_ANON_KEY.trim();
+    const dbClient = window.supabase.createClient(CLEAN_SUPABASE_URL, CLEAN_SUPABASE_KEY);
+    console.log('Supabase berjaya disambungkan ke:', CLEAN_SUPABASE_URL);
 
     // Fungsi 1: Muat turun semua rekod shipment dari Supabase
     async function muatShipmentsSupabase() {
