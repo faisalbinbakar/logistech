@@ -100,6 +100,45 @@
     const SUPABASE_ANON_KEY = 'sb_publishable_e2NMhrJr6Gptoy0ElT8LkQ_8T6XyU_b';
     const dbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     console.log('Supabase berjaya disambungkan:', dbClient);
+
+    // Fungsi 1: Muat turun semua rekod shipment dari Supabase
+    async function muatShipmentsSupabase() {
+      const { data, error } = await dbClient
+        .from('shipments')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Ralat memuatkan data Supabase:', error.message);
+        return [];
+      }
+      console.log('Data shipments dari Supabase:', data);
+      return data;
+    }
+
+    // Fungsi 2: Simpan rekod shipment baharu ke Supabase
+    async function simpanShipmentSupabase(rekod) {
+      const { data, error } = await dbClient
+        .from('shipments')
+        .insert([{
+          ref_no: rekod.ref_no,
+          client_name: rekod.client_name || '',
+          service_type: rekod.service_type || '',
+          origin: rekod.origin || '',
+          destination: rekod.destination || '',
+          current_stage: rekod.current_stage || 'Booking Created',
+          status: rekod.status || 'Active',
+          details: rekod.details || {}
+        }])
+        .select();
+
+      if (error) {
+        console.error('Ralat menyimpan ke Supabase:', error.message);
+        return null;
+      }
+      console.log('Berjaya disimpan ke Supabase:', data);
+      return data[0];
+    }
   </script>
 </head>
 <body class="h-full bg-blue-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 antialiased transition-colors duration-200">
