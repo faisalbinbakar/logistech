@@ -93,6 +93,14 @@
             color: #cbd5e1;
         }
     </style>
+<!-- Sambungan Pangkalan Data Supabase -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = 'https://skhtcplgwosdwfphxbzj.supabase.co/rest/v1/';
+    const SUPABASE_ANON_KEY = 'sb_publishable_e2NMhrJr6Gptoy0ElT8LkQ_8T6XyU_b';
+    const dbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    console.log('Supabase berjaya disambungkan:', dbClient);
+  </script>
 </head>
 <body class="h-full bg-blue-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 antialiased transition-colors duration-200">
 
