@@ -255,7 +255,7 @@
     async function simpanKemaskiniQuotationSupabase(qt) {
       const payload = {
         ref_no: qt.id,
-        client_name: qt.customer || qt.client || '',
+        client_name: qt.customer || '',
         status: qt.status || 'Draft',
         details: qt
       };
@@ -272,6 +272,61 @@
         .delete()
         .eq('ref_no', refNo);
       if (error) console.error('Ralat memadam quotation:', error.message);
+    }
+
+    // ==================== CUSTOMERS SUPABASE ====================
+    async function muatCustomersSupabase() {
+      const { data, error } = await dbClient
+        .from('customers')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) {
+        console.error('Ralat memuatkan customers:', error.message);
+        return [];
+      }
+      return data || [];
+    }
+
+    async function simpanKemaskiniCustomerSupabase(cust) {
+      const firstContact = (Array.isArray(cust.contacts) && cust.contacts[0]) || {};
+      const payload = {
+        ref_no: cust.id,
+        company_name: cust.name || '',
+        roc: cust.roc || '',
+        address_1: cust.address1 || '',
+        address_2: cust.address2 || '',
+        address_3: cust.address3 || '',
+        poscode: cust.poscode || '',
+        region_state: cust.regionState || '',
+        country: cust.country || '',
+        address: cust.address || '',
+        industry: cust.industry || '',
+        pic_name: cust.pic || firstContact.pic || '',
+        designation: cust.designation || firstContact.designation || '',
+        email: cust.email || firstContact.email || '',
+        phone: cust.phone || '',
+        contacts: Array.isArray(cust.contacts) ? cust.contacts : [],
+        payment_term: cust.paymentTerm || '30 days',
+        contract_ref: cust.contractRef || '',
+        status: cust.status || 'Active',
+        created_by: cust.createdBy || '',
+        approved_by: cust.approvedBy || '',
+        spend: cust.spend || '$0.00',
+        details: cust
+      };
+      const { error } = await dbClient
+        .from('customers')
+        .upsert(payload, { onConflict: 'ref_no' });
+      if (error) console.error('Ralat simpan/kemas kini customer:', error.message);
+      else console.log('Customer disegerakkan ke Supabase:', cust.id);
+    }
+
+    async function padamCustomerSupabase(refNo) {
+      const { error } = await dbClient
+        .from('customers')
+        .delete()
+        .eq('ref_no', refNo);
+      if (error) console.error('Ralat memadam customer:', error.message);
     }
   </script>
 </head>
@@ -2669,6 +2724,41 @@ CREATE TABLE enquiries (
                 state.quotations = [...qtDariDb, ...qtDemoBaki];
             }
 
+            const custSupabase = await muatCustomersSupabase();
+            if (Array.isArray(custSupabase) && custSupabase.length > 0) {
+                const custDariDb = custSupabase.map(row => {
+                    const d = (row.details && typeof row.details === 'object') ? row.details : {};
+                    return {
+                        ...d,
+                        id: row.ref_no,
+                        name: row.company_name || d.name || '-',
+                        roc: row.roc || d.roc || '',
+                        address1: row.address_1 || d.address1 || '',
+                        address2: row.address_2 || d.address2 || '',
+                        address3: row.address_3 || d.address3 || '',
+                        poscode: row.poscode || d.poscode || '',
+                        regionState: row.region_state || d.regionState || '',
+                        country: row.country || d.country || '',
+                        address: row.address || d.address || '',
+                        industry: row.industry || d.industry || '',
+                        pic: row.pic_name || d.pic || '',
+                        designation: row.designation || d.designation || '',
+                        email: row.email || d.email || '',
+                        phone: row.phone || d.phone || '',
+                        contacts: Array.isArray(row.contacts) && row.contacts.length > 0 ? row.contacts : (d.contacts || []),
+                        paymentTerm: row.payment_term || d.paymentTerm || '30 days',
+                        contractRef: row.contract_ref || d.contractRef || '',
+                        status: row.status || d.status || 'Active',
+                        createdBy: row.created_by || d.createdBy || '',
+                        approvedBy: row.approved_by || d.approvedBy || '',
+                        spend: row.spend || d.spend || '$0.00'
+                    };
+                });
+                const custIds = new Set(custDariDb.map(item => item.id));
+                const custDemoBaki = state.customers.filter(item => !custIds.has(item.id));
+                state.customers = [...custDariDb, ...custDemoBaki];
+            }
+
             renderCustomers();
             renderVendors();
             renderEnquiries();
@@ -2973,6 +3063,7 @@ CREATE TABLE enquiries (
             const approverName = state.currentUser ? state.currentUser.name : 'Manager';
             cust.status = decision;
             cust.approvedBy = approverName;
+            simpanKemaskiniCustomerSupabase(cust);
 
             state.activities.unshift({
                 date: new Date().toLocaleString(),
@@ -3500,22 +3591,30 @@ CREATE TABLE enquiries (
                 const cust = state.customers.find(x => x.id === state.editingCustomerId);
                 if (cust) {
                     Object.assign(cust, payload);
+                    simpanKemaskiniCustomerSupabase(cust);
                 }
                 state.editingCustomerId = null;
             } else {
                 const isManagerOrAdmin = canApproveCustomer();
                 const creatorName = state.currentUser ? state.currentUser.name : 'Staff';
-                const newCustId = 'CUST-00' + (state.customers.length + 1);
+                const maxCustNum = state.customers.reduce((max, item) => {
+                    const m = (item.id || '').match(/(\d+)$/);
+                    const n = m ? parseInt(m[1], 10) : 0;
+                    return n > max ? n : max;
+                }, 0);
+                const newCustId = 'CUST-' + String(maxCustNum + 1).padStart(3, '0');
                 const initialStatus = isManagerOrAdmin ? 'Active' : 'Pending Approval';
-
-                state.customers.push({
+                const newCustomer = {
                     id: newCustId,
                     ...payload,
                     status: initialStatus,
                     createdBy: creatorName,
                     approvedBy: isManagerOrAdmin ? creatorName : '',
                     spend: '$0.00'
-                });
+                };
+
+                state.customers.unshift(newCustomer);
+                simpanKemaskiniCustomerSupabase(newCustomer);
 
                 state.activities.unshift({
                     date: new Date().toLocaleString(),
@@ -4394,6 +4493,7 @@ CREATE TABLE enquiries (
             q.status = newStatus;
             q.actionDate = nowStr;
             q.actionBy = actor;
+            simpanKemaskiniQuotationSupabase(q);
 
             state.activities.unshift({
                 date: new Date().toLocaleString(),
@@ -4510,6 +4610,7 @@ CREATE TABLE enquiries (
                     q.items = capturedItems;
                     q.actionDate = nowStr;
                     q.actionBy = actor;
+                    simpanKemaskiniQuotationSupabase(q);
                 }
                 const savedId = editingQuotationId;
                 editingQuotationId = null;
@@ -4519,8 +4620,13 @@ CREATE TABLE enquiries (
                     openQuotationDetail(savedId);
                 }
             } else {
-                state.quotations.push({
-                    id: 'QT-' + (state.quotations.length + 9903),
+                const maxQtNum = state.quotations.reduce((max, item) => {
+                    const m = (item.id || '').match(/(\d+)$/);
+                    const n = m ? parseInt(m[1], 10) : 0;
+                    return n > max ? n : max;
+                }, 9902);
+                const newQuotation = {
+                    id: 'QT-' + (maxQtNum + 1),
                     enqId: enqId,
                     customer: enq ? enq.custName : 'Client',
                     buyCost: buy,
@@ -4531,7 +4637,9 @@ CREATE TABLE enquiries (
                     actionDate: nowStr,
                     actionBy: actor,
                     items: capturedItems
-                });
+                };
+                state.quotations.unshift(newQuotation);
+                simpanKemaskiniQuotationSupabase(newQuotation);
                 renderQuotations();
                 renderCostingTable();
             }
@@ -4827,6 +4935,7 @@ CREATE TABLE enquiries (
                 action: 'Attachment Uploaded',
                 detail: `Uploaded document "${fileName.trim()}" to shipment ${shp.id}.`
             });
+            kemaskiniShipmentSupabase(shp);
 
             switchShipmentTab('attachment');
         }
@@ -5075,8 +5184,14 @@ CREATE TABLE enquiries (
                 return;
             }
 
+            const maxShpNum = state.shipments.reduce((max, item) => {
+                const m = (item.id || '').match(/(\d+)$/);
+                const n = m ? parseInt(m[1], 10) : 0;
+                return n > max ? n : max;
+            }, 8803);
+
             const newShipment = {
-                id: 'SHP-2026-880' + (state.shipments.length + 1),
+                id: 'SHP-2026-' + String(maxShpNum + 1).padStart(4, '0'),
                 ...formValues,
                 stageIdx: 0,
                 status: 'Planning',
