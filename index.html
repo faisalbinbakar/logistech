@@ -360,13 +360,35 @@
                 </button>
             </form>
 
-            <div class="border-t border-slate-100 dark:border-slate-700 pt-4 text-[11px] text-slate-400 space-y-1">
-                <p class="font-semibold text-slate-500 dark:text-slate-400 mb-1">Demo Access Keys:</p>
-                <div class="grid grid-cols-1 gap-1 text-[10px]">
-                    <div>• <strong class="text-slate-700 dark:text-slate-300">Admin:</strong> ID: <code class="bg-slate-100 dark:bg-slate-700 px-1 rounded">faisal123</code> | Pass: <code class="bg-slate-100 dark:bg-slate-700 px-1 rounded">1234</code></div>
-                    <div>• <strong class="text-slate-700 dark:text-slate-300">Freight Exec:</strong> ID: <code class="bg-slate-100 dark:bg-slate-700 px-1 rounded">freight</code> | Pass: <code class="bg-slate-100 dark:bg-slate-700 px-1 rounded">321</code></div>
-                    <div>• <strong class="text-slate-700 dark:text-slate-300">Manager:</strong> ID: <code class="bg-slate-100 dark:bg-slate-700 px-1 rounded">Manager</code> | Pass: <code class="bg-slate-100 dark:bg-slate-700 px-1 rounded">1234</code></div>
-                    <div>• <strong class="text-slate-700 dark:text-slate-300">Expeditor:</strong> ID: <code class="bg-slate-100 dark:bg-slate-700 px-1 rounded">expeditor</code> | Pass: <code class="bg-slate-100 dark:bg-slate-700 px-1 rounded">123</code></div>
+            <!-- TRY ME / YOUR DEMO ACCESS -->
+            <div class="relative flex py-2 items-center">
+                <div class="flex-grow border-t border-slate-200 dark:border-slate-700"></div>
+                <span class="flex-shrink mx-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Or Instant Preview</span>
+                <div class="flex-grow border-t border-slate-200 dark:border-slate-700"></div>
+            </div>
+
+            <div class="space-y-2.5">
+                <button type="button" onclick="loginAsDemo('demo')" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold shadow-lg shadow-emerald-500/25 transition text-xs flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-rocket"></i>
+                    <span>Try Me — Your Demo Access</span>
+                </button>
+
+                <div class="pt-1">
+                    <p class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 text-center mb-1.5">One-Click Role Demo:</p>
+                    <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                        <button type="button" onclick="loginAsDemo('faisal123')" class="py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-700/60 hover:bg-brand-50 hover:border-brand-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-user-shield text-brand-600"></i> Admin
+                        </button>
+                        <button type="button" onclick="loginAsDemo('Manager')" class="py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-700/60 hover:bg-brand-50 hover:border-brand-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-user-tie text-indigo-500"></i> Manager
+                        </button>
+                        <button type="button" onclick="loginAsDemo('freight')" class="py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-700/60 hover:bg-brand-50 hover:border-brand-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-ship text-sky-500"></i> Freight Exec
+                        </button>
+                        <button type="button" onclick="loginAsDemo('expeditor')" class="py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-700/60 hover:bg-brand-50 hover:border-brand-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-truck-fast text-amber-500"></i> Expeditor
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -2472,6 +2494,14 @@ CREATE TABLE enquiries (
                 initials: 'EX',
                 email: 'expeditor@logistech-global.com',
                 allowedViews: ['kpi-dashboard', 'enquiries', 'shipments', 'customs']
+            },
+            'demo': {
+                password: 'demo',
+                name: 'Guest Demo User',
+                role: 'Admin',
+                initials: 'DM',
+                email: 'demo@logistech-global.com',
+                allowedViews: ['kpi-dashboard', 'customers', 'vendors', 'enquiries', 'quotations', 'shipments', 'customs', 'billing', 'costing', 'activities', 'reports', 'architecture', 'track4u']
             }
         };
 
@@ -2806,29 +2836,39 @@ CREATE TABLE enquiries (
             });
         };
 
+        function completeLogin(acc) {
+            document.getElementById('loginError').classList.add('hidden');
+            state.currentUser = acc;
+            state.isAuthenticated = true;
+
+            document.getElementById('userNameDisplay').innerText = acc.name;
+            document.getElementById('userRoleBadge').innerText = acc.role;
+            document.getElementById('userInitials').innerText = acc.initials;
+            document.getElementById('dropdownUserEmail').innerText = acc.email;
+            document.getElementById('loginScreen').classList.add('hidden');
+
+            applySidebarPermissions();
+            applyRoleRestrictions(); // Aktifkan sekatan butang (View Only)
+            navTo(acc.allowedViews[0]);
+        }
+
         function handleLogin(e) {
             e.preventDefault();
             const userId = document.getElementById('loginUserId').value.trim();
             const password = document.getElementById('loginPassword').value.trim();
-            const errEl = document.getElementById('loginError');
             const acc = ACCOUNTS[userId];
 
             if (acc && acc.password === password) {
-                errEl.classList.add('hidden');
-                state.currentUser = acc;
-                state.isAuthenticated = true;
-
-                document.getElementById('userNameDisplay').innerText = acc.name;
-                document.getElementById('userRoleBadge').innerText = acc.role;
-                document.getElementById('userInitials').innerText = acc.initials;
-                document.getElementById('dropdownUserEmail').innerText = acc.email;
-                document.getElementById('loginScreen').classList.add('hidden');
-
-                applySidebarPermissions();
-                applyRoleRestrictions(); // Aktifkan sekatan butang (View Only)
-                navTo(acc.allowedViews[0]);
+                completeLogin(acc);
             } else {
-                errEl.classList.remove('hidden');
+                document.getElementById('loginError').classList.remove('hidden');
+            }
+        }
+
+        function loginAsDemo(accountKey = 'demo') {
+            const acc = ACCOUNTS[accountKey] || ACCOUNTS['demo'];
+            if (acc) {
+                completeLogin(acc);
             }
         }
 
